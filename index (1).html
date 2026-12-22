@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Битонная сортировка — визуализация</title>
+<style>
+  :root {
+    --ink: #1c2b3a;
+    --blue: #1a3a5c;
+    --paper: #f4f8fc;
+    --card: #ffffff;
+    --line: #d7e3ee;
+    --green: #2e7d32;
+    --red: #c62828;
+    --btn-bg: #1a3a5c;
+    --btn-fg: #ffffff;
+    --ghost-bg: #e7eff7;
+    --ghost-fg: #1a3a5c;
+    --track: #e7eff7;
+    --hint-bg: #fdeeee;
+    --hint-fg: #c62828;
+    --finish-bg: #eaf6ea;
+  }
+  body.dark {
+    --ink: #dce7f2;
+    --blue: #9cc4ee;
+    --paper: #0f151c;
+    --card: #1a2430;
+    --line: #2b3b4e;
+    --green: #5dc26a;
+    --red: #ef6b6b;
+    --btn-bg: #2c5a8c;
+    --btn-fg: #eaf3fb;
+    --ghost-bg: #223244;
+    --ghost-fg: #b9d6f2;
+    --track: #223244;
+    --hint-bg: #3a2126;
+    --hint-fg: #ef8b8b;
+    --finish-bg: #1e3326;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--ink);
+    background: var(--paper);
+    min-height: 100vh;
+    transition: background .3s, color .3s;
+  }
+  .wrap { max-width: 1000px; margin: 0 auto; padding: 20px 16px 36px; }
+  h1 { font-size: clamp(22px, 4vw, 32px); color: var(--blue); text-align: center; margin-bottom: 14px; }
+
+  .scene-box {
+    border-radius: 14px; overflow: hidden;
+    box-shadow: 0 12px 30px rgba(26, 58, 92, .14); border: 1px solid var(--line);
+  }
+  canvas { display: block; width: 100%; height: clamp(280px, 40vw, 420px); }
+
+  .panel {
+    margin-top: 14px; background: var(--card); border: 1px solid var(--line);
+    border-radius: 14px; padding: 14px 16px; box-shadow: 0 8px 20px rgba(26,58,92,.06);
+    transition: background .3s, border-color .3s;
+  }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .row + .row { margin-top: 12px; }
+  button {
+    font: inherit; font-weight: 600; border: 0; border-radius: 10px; cursor: pointer;
+    padding: 9px 16px; background: var(--btn-bg); color: var(--btn-fg);
+    transition: transform .12s, background .2s;
+  }
+  button:hover { transform: translateY(-1px); filter: brightness(1.12); }
+  button:active { transform: translateY(0); }
+  button.ghost { background: var(--ghost-bg); color: var(--ghost-fg); }
+  .field { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink); }
+  input[type="range"] { accent-color: var(--btn-bg); width: 120px; }
+  input[type="number"] {
+    font: inherit; width: 86px; padding: 8px 10px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--card); color: var(--ink);
+  }
+  input[type="number"].invalid { border-color: var(--red); background: var(--hint-bg); }
+
+  .hint {
+    display: none; margin-top: 10px; padding: 8px 12px; border-radius: 10px;
+    background: var(--hint-bg); color: var(--hint-fg); font-size: 13.5px; font-weight: 600;
+  }
+  .hint.show { display: block; }
+
+  .finish-bar {
+    display: none; margin-top: 12px; padding: 10px 14px; border-radius: 10px;
+    background: var(--finish-bg); color: var(--ink); font-weight: 700;
+    align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  }
+  .finish-bar.show { display: flex; }
+
+  .status-grid { display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; align-items: center; }
+  .stage-line { font-size: 14.5px; font-weight: 700; color: var(--blue); }
+  .pairs {
+    grid-column: 1 / -1; font-size: 13.5px; color: var(--ink);
+    font-family: ui-monospace, "Cascadia Mono", Menlo, monospace; line-height: 1.7;
+  }
+  .pairs .up { color: var(--green); font-weight: 700; }
+  .pairs .down { color: var(--red); font-weight: 700; }
+  .progress { grid-column: 1 / -1; height: 9px; background: var(--track); border-radius: 999px; overflow: hidden; }
+  .progress .bar {
+    height: 100%; width: 0; background: var(--btn-bg); border-radius: 999px; transition: width .35s;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Битонная сортировка</h1>
+
+  <div class="scene-box">
+    <canvas id="scene"></canvas>
+  </div>
+
+  <div class="panel">
+    <div class="row">
+      <button id="playBtn">▶ Пуск</button>
+      <button class="ghost" id="stepBtn">⏭ Шаг</button>
+      <button class="ghost" id="resetBtn">↺ Сброс</button>
+      <label class="field">Скорость
+        <input type="range" id="speed" min="0.5" max="2" step="0.1" value="1">
+        <span id="speedVal">1.0×</span>
+      </label>
+      <label class="field">Значений
+        <input type="number" id="sizeInput" min="2" max="256" step="1" value="8">
+      </label>
+      <label class="field">
+        <input type="checkbox" id="shuffle" checked> перемешивать
+      </label>
+      <button class="ghost" id="themeBtn">🌙 Тёмная тема</button>
+    </div>
+    <div class="hint" id="sizeHint">Число значений должно быть степенью двойки: 2, 4, 8, 16, 32, 64, 128, 256</div>
+    <div class="row status-grid">
+      <div class="stage-line" id="stageLine"></div>
+      <div class="field" id="netInfo"></div>
+      <div class="pairs" id="pairs"></div>
+      <div class="progress"><div class="bar" id="bar"></div></div>
+    </div>
+    <div class="finish-bar" id="finishBar">
+      <span>✅ Готово! Массив отсортирован.</span>
+      <button id="againBtn">Сыграть ещё раз</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  // ---------- Сеть Бэтчера: слои компараторов ----------
+  function bitonicStages(n) {
+    const stages = [];
+    for (let k = 2; k <= n; k *= 2) {
+      for (let j = k >> 1; j > 0; j >>= 1) {
+        const comps = [];
+        for (let i = 0; i < n; i++) {
+          const ixj = i ^ j;
+          if (ixj > i) comps.push({ i, j: ixj, up: (i & k) === 0 });
+        }
+        stages.push({ k, j, comps });
+      }
+    }
+    return stages;
+  }
+
+  function applyComps(vals, comps) {
+    for (const c of comps) {
+      const a = vals[c.i], b = vals[c.j];
+      if (c.up) { if (a > b) { vals[c.i] = b; vals[c.j] = a; } }
+      else { if (a < b) { vals[c.i] = b; vals[c.j] = a; } }
+    }
+  }
+
+  // ---------- Состояние ----------
+  const canvas = document.getElementById("scene");
+  const ctx = canvas.getContext("2d");
+  let W = 0, H = 0, dpr = 1;
+
+  let n = 8;
+  let vals = [];
+  let disp = [];
+  let stages = [];
+  let stageIdx = 0;
+  let phaseT = 0;
+  let swapApplied = false;
+  let playing = false;
+  let stepMode = false;
+  let finished = false;
+  let speed = 1;
+
+  const HL_FRAC = 0.42;
+  const BASE_DUR = 2.2;
+
+  function shuffleArray(a) {
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  function reset() {
+    vals = Array.from({ length: n }, (_, i) => i + 1);
+    if (document.getElementById("shuffle").checked) shuffleArray(vals);
+    disp = vals.slice();
+    stages = bitonicStages(n);
+    stageIdx = 0; phaseT = 0; swapApplied = false;
+    finished = false; stepMode = false;
+    document.getElementById("finishBar").classList.remove("show");
+    updateStatus();
+  }
+
+  function currentComps() {
+    return (stageIdx < stages.length) ? stages[stageIdx].comps : [];
+  }
+
+  // ---------- Управление ----------
+  const playBtn = document.getElementById("playBtn");
+
+  function setPlaying(v) {
+    playing = v;
+    playBtn.textContent = playing ? "⏸ Пауза" : "▶ Пуск";
+    if (playing) stepMode = false;
+  }
+
+  playBtn.addEventListener("click", () => {
+    if (finished) return;
+    setPlaying(!playing);
+  });
+
+  document.getElementById("stepBtn").addEventListener("click", () => {
+    if (finished) return;
+    setPlaying(false);
+    stepMode = true;
+  });
+
+  document.getElementById("resetBtn").addEventListener("click", () => {
+    setPlaying(false);
+    reset();
+  });
+
+  document.getElementById("againBtn").addEventListener("click", () => {
+    setPlaying(true);
+    reset();
+  });
+
+  const speedEl = document.getElementById("speed");
+  speedEl.addEventListener("input", () => {
+    speed = parseFloat(speedEl.value);
+    document.getElementById("speedVal").textContent = speed.toFixed(1) + "×";
+  });
+
+  // ---------- Выбор количества значений ----------
+  const sizeInput = document.getElementById("sizeInput");
+  const sizeHint = document.getElementById("sizeHint");
+
+  function isPow2(v) {
+    return Number.isInteger(v) && v >= 2 && v <= 256 && (v & (v - 1)) === 0;
+  }
+
+  function applySize() {
+    const v = parseInt(sizeInput.value, 10);
+    if (!isPow2(v)) {
+      sizeInput.classList.add("invalid");
+      sizeHint.classList.add("show");
+      sizeInput.value = n;
+      setTimeout(() => sizeInput.classList.remove("invalid"), 1200);
+      return;
+    }
+    sizeHint.classList.remove("show");
+    if (v !== n) {
+      n = v;
+      setPlaying(false);
+      reset();
+    }
+  }
+
+  sizeInput.addEventListener("change", applySize);
+  sizeInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { applySize(); sizeInput.blur(); }
+  });
+
+  // ---------- Тёмная тема ----------
+  const themeBtn = document.getElementById("themeBtn");
+
+  function setDark(dark) {
+    document.body.classList.toggle("dark", dark);
+    themeBtn.textContent = dark ? "☀️ Светлая тема" : "🌙 Тёмная тема";
+  }
+
+  const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  setDark(prefersDark);
+
+  themeBtn.addEventListener("click", () => {
+    setDark(!document.body.classList.contains("dark"));
+  });
+
+  // ---------- Статус ----------
+  function pairsHTML(comps) {
+    return comps.map(c =>
+      `(${c.i},${c.j})<span class="${c.up ? 'up' : 'down'}">${c.up ? '↑' : '↓'}</span>`
+    ).join(" ");
+  }
+
+  function updateStatus() {
+    const total = stages.length;
+    const line = document.getElementById("stageLine");
+    const pairsEl = document.getElementById("pairs");
+    const bar = document.getElementById("bar");
+    document.getElementById("netInfo").textContent = `n = ${n}`;
+
+    if (finished) {
+      line.textContent = `Готово! Слоёв выполнено: ${total}`;
+      pairsEl.textContent = "";
+    } else {
+      const s = stages[stageIdx];
+      line.textContent = `Слой ${stageIdx + 1} из ${total} · k = ${s.k}, шаг j = ${s.j}`;
+      pairsEl.innerHTML = "Пары этого слоя: " + pairsHTML(s.comps);
+    }
+    bar.style.width = Math.round(100 * (finished ? total : stageIdx) / total) + "%";
+  }
+
+  // ---------- Анимация слоёв ----------
+  let lastT = performance.now();
+
+  function tick(now) {
+    const dt = Math.min(0.05, (now - lastT) / 1000);
+    lastT = now;
+
+    const lerp = Math.min(1, dt * 9);
+    for (let i = 0; i < n; i++) disp[i] += (vals[i] - disp[i]) * lerp;
+
+    if (!finished && (playing || stepMode)) {
+      phaseT += dt * speed;
+      const dur = BASE_DUR;
+      const hlDur = dur * HL_FRAC;
+
+      if (!swapApplied && phaseT >= hlDur) {
+        applyComps(vals, currentComps());
+        swapApplied = true;
+      }
+      if (phaseT >= dur) {
+        phaseT = 0; swapApplied = false;
+        stageIdx++;
+        if (stageIdx >= stages.length) {
+          stageIdx = stages.length;
+          finished = true;
+          setPlaying(false);
+          stepMode = false;
+          document.getElementById("finishBar").classList.add("show");
+        } else if (stepMode && !playing) {
+          stepMode = false;
+        }
+        updateStatus();
+      }
+    }
+
+    draw(now / 1000);
+    requestAnimationFrame(tick);
+  }
+
+  // ---------- Рисование: треугольники на однотонном фоне ----------
+  function resize() {
+    const rect = canvas.getBoundingClientRect();
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(rect.width * dpr);
+    canvas.height = Math.round(rect.height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    W = rect.width; H = rect.height;
+  }
+
+  function peakX(i) { return W * (i + 0.5) / n; }
+  function peakH(i) { return H * 0.12 + ((disp[i] - 1) / (n - 1)) * H * 0.62; }
+
+  function draw(now) {
+    const dark = document.body.classList.contains("dark");
+    const col = {
+      bg:        dark ? "#18222c" : "#e9eef4",
+      tri:       dark ? "#4a7ab0" : "#2b5c8a",
+      triLine:   dark ? "#0c141d" : "#17324e",
+      up:        dark ? "#4caf50" : "#2e7d32",
+      down:      dark ? "#ef5350" : "#c62828",
+      base:      dark ? "#3a4c60" : "#b9c6d3",
+      labelLine: dark ? "rgba(8, 16, 24, .6)" : "rgba(23, 50, 78, .45)",
+    };
+
+    ctx.fillStyle = col.bg;
+    ctx.fillRect(0, 0, W, H);
+
+    const baseY = H * 0.88;
+    const hlDur = BASE_DUR * HL_FRAC;
+    const showArcs = !finished && stageIdx < stages.length && phaseT < hlDur;
+    const comps = showArcs ? currentComps() : [];
+    const active = new Map();
+    for (const c of comps) {
+      active.set(c.i, c.up ? col.up : col.down);
+      active.set(c.j, c.up ? col.up : col.down);
+    }
+
+    ctx.strokeStyle = col.base;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, baseY);
+    ctx.lineTo(W, baseY);
+    ctx.stroke();
+
+    const halfW = (W / n) * 0.42;
+    for (let i = 0; i < n; i++) {
+      const cx = peakX(i), h = peakH(i), topY = baseY - h;
+      ctx.beginPath();
+      ctx.moveTo(cx - halfW, baseY);
+      ctx.lineTo(cx, topY);
+      ctx.lineTo(cx + halfW, baseY);
+      ctx.closePath();
+      ctx.fillStyle = active.get(i) || col.tri;
+      ctx.fill();
+      ctx.strokeStyle = col.triLine;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      if (n <= 32) {
+        const fs = n <= 8 ? 15 : (n <= 16 ? 12 : 10);
+        ctx.font = `700 ${fs}px system-ui, sans-serif`;
+        ctx.textAlign = "center";
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = col.labelLine;
+        ctx.strokeText(vals[i], cx, topY - 8);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillText(vals[i], cx, topY - 8);
+      }
+    }
+
+    if (showArcs) {
+      const fadeStart = hlDur * 0.8;
+      const alpha = phaseT > fadeStart ? 1 - (phaseT - fadeStart) / (hlDur - fadeStart) : 1;
+      for (const c of comps) {
+        const x1 = peakX(c.i), x2 = peakX(c.j);
+        const y1 = baseY - peakH(c.i), y2 = baseY - peakH(c.j);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = c.up ? col.up : col.down;
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([7, 6]);
+        ctx.lineDashOffset = -now * 30;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1 - 6);
+        ctx.lineTo(x2, y2 - 6);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+  }
+
+  // ---------- Старт ----------
+  window.__state = () => ({ vals: vals.slice(), stageIdx, phaseT, finished, playing, stepMode, n });
+  window.addEventListener("resize", resize);
+  resize();
+  reset();
+  requestAnimationFrame(tick);
+})();
+</script>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6e1fd20fd30d3bf',t:'MTc5Nzk3MjUyMQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6e1fd20fd30d3bf',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
